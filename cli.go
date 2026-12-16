@@ -58,43 +58,56 @@ type Cli struct {
 // from the configuration file and command line and the rest of command-line
 // arguments.
 func Initialize[T any](cfg *Cli) (*T, []string, error) {
+	opts := new(T)
+	args, err := InitializeWithOpts(cfg, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return opts, args, nil
+}
+
+// InitializeWithOpts initialises the application like Initialize, but updates
+// the structure pre-initialised by the caller from the configuration file
+// and command line and returns the rest of command-line arguments. Values
+// set in opts serve as defaults, which can be overridden by the
+// configuration file and command line.
+func InitializeWithOpts[T any](cfg *Cli, opts *T) ([]string, error) {
 	if cfg.Env&EnvUser != 0 {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if err := loadEnv(filepath.Join(home, ".env")); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if cfg.Env&EnvLocal != 0 {
 		if err := loadEnv(".env"); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	scanned, err := cargs.Scan(cfg.Usage, &cfg.Input)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	opts := new(T)
 	if cfg.CfgOpt != "" {
 		configName, err := cargs.GetVal(scanned, cfg.CfgOpt, cfg.CfgFile)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if strings.ContainsAny(configName, `/\`) {
 			if err := config.ReadConfigTo(configName, opts); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 		} else {
 			if configFile, ok := config.FindUserConfigFileAny(configName); ok {
 				if err := config.ReadConfigTo(configFile, opts); err != nil {
-					return nil, nil, err
+					return nil, err
 				}
 			}
 			if configFile, ok := config.FindConfigFileAny(".", configName, 10, false); ok {
 				if err := config.ReadConfigTo(configFile, opts); err != nil {
-					return nil, nil, err
+					return nil, err
 				}
 			}
 		}
@@ -102,17 +115,17 @@ func Initialize[T any](cfg *Cli) (*T, []string, error) {
 	if cfg.CfgGenOpt != "" {
 		needsVal, err := cargs.NeedsVal(scanned, cfg.CfgGenOpt)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		var configName string
 		if needsVal {
 			if configName, err = cargs.GetVal(scanned, cfg.CfgGenOpt, ""); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 		} else {
 			flag, err := cargs.GetFlag(scanned, cfg.CfgGenOpt)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if flag {
 				configName = cfg.CfgFile
@@ -120,20 +133,20 @@ func Initialize[T any](cfg *Cli) (*T, []string, error) {
 		}
 		if configName != "" {
 			if err := genCfg(cfg, opts, configName); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 		}
 	}
 	args, err := cargs.ParseScannedTo(scanned, &cfg.Input, opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if cfg.CfgGenArg != "" && len(args) > 0 && args[0] == cfg.CfgGenArg {
 		if err := genCfg(cfg, opts, cfg.CfgFile); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	return opts, args, nil
+	return args, nil
 }
 
 // Run wraps an execution of a command-line tool. It initialises the
@@ -142,14 +155,21 @@ func Initialize[T any](cfg *Cli) (*T, []string, error) {
 // arguments. If an error occurs, it is printed to the standard error output
 // and the process exits with the code 1.
 func Run[T any](cfg *Cli, body func(*T, []string) error) {
-	if err := runInt(cfg, body); err != nil {
+	RunWithOpts(cfg, new(T), body)
+}
+
+// RunWithOpts wraps an execution of a command-line tool like Run, but uses
+// the structure pre-initialised by the caller, which is updated from the
+// configuration file and command line before it is passed to body.
+func RunWithOpts[T any](cfg *Cli, opts *T, body func(*T, []string) error) {
+	if err := runInt(cfg, opts, body); err != nil {
 		fmt.Fprintln(os.Stderr, config.ErrorMsgFull(err))
 		os.Exit(1)
 	}
 }
 
-func runInt[T any](cfg *Cli, body func(*T, []string) error) error {
-	opts, args, err := Initialize[T](cfg)
+func runInt[T any](cfg *Cli, opts *T, body func(*T, []string) error) error {
+	args, err := InitializeWithOpts(cfg, opts)
 	if err != nil {
 		return err
 	}

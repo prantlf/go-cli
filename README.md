@@ -35,12 +35,15 @@ type Opts struct {
 }
 
 func main() {
-	cli.Run(&cli.Cli{
+  opts := &Opts{
+    Config: "test"
+  }
+	cli.RunWithOpts(&cli.Cli{
 		Input:   cargs.Input{Version: version},
 		Usage:   usage,
 		CfgOpt:  "c",
 		CfgFile: ".newchanges",
-	}, body)
+	}, opts, body)
 }
 
 func body(opts *Opts, args []string) error {
@@ -136,6 +139,22 @@ opts, args, err := cli.Initialize[Opts](&cli.Cli{
 })
 ```
 
+### InitializeWithOpts[T any](cfg *Cli, opts *T) ([]string, error)
+
+Initialises the application like `Initialize`, but updates a structure pre-initialised by the caller from the configuration file and command line and returns the rest of command-line arguments. Values set in the structure serve as defaults, which can be overridden by the configuration file and command line.
+
+```go
+type Opts struct {
+	...
+}
+
+opts := &Opts{Answer: 42}
+args, err := cli.InitializeWithOpts(&cli.Cli{
+	Input: cargs.Input{Version: "0.0.1"},
+	Usage: "...",
+}, opts)
+```
+
 ### Run[T any](cfg *Cli, body func(*T, []string) error)
 
 Wraps an execution of a command-line tool. Initialises the application and calls the callback with a structure initialised from the configuration file and command line and the rest of command-line arguments. If an error occurs, it is printed to the standard error output and the process exits with the code 1.
@@ -149,6 +168,23 @@ cli.Run(&cli.Cli{
 	Input: cargs.Input{Version: "0.0.1"},
 	Usage: "...",
 }, func(opts *Opts, args []string) error {
+	...
+})
+```
+
+### RunWithOpts[T any](cfg *Cli, opts *T, body func(*T, []string) error)
+
+Wraps an execution of a command-line tool like `Run`, but uses a structure pre-initialised by the caller, which is updated from the configuration file and command line before it is passed to the callback.
+
+```go
+type Opts struct {
+	...
+}
+
+cli.RunWithOpts(&cli.Cli{
+	Input: cargs.Input{Version: "0.0.1"},
+	Usage: "...",
+}, &Opts{Answer: 42}, func(opts *Opts, args []string) error {
 	...
 })
 ```
